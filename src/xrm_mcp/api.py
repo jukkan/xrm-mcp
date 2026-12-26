@@ -7,6 +7,39 @@ from typing import Any
 
 import httpx
 
+MAX_ERROR_LENGTH = 1000
+
+
+def _raise_for_status(response: httpx.Response) -> None:
+    """Raise on a non-2xx response, including the error Dataverse gave in the body.
+
+    The query string and the request payload are left out because they may contain
+    record data.
+
+    Raises:
+        httpx.HTTPStatusError: On non-2xx responses
+    """
+    if response.is_success:
+        return
+
+    try:
+        error = response.json()["error"]
+        parts = [str(error[key]) for key in ("code", "message") if error.get(key)]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        parts = []
+
+    path = response.request.url.path.split("/api/data/v9.2/")[-1]
+    message = (
+        f"Dataverse returned {response.status_code} {response.reason_phrase} "
+        f"for {response.request.method} {path}"
+    )
+    if parts:
+        detail = ": ".join(parts)
+        if len(detail) > MAX_ERROR_LENGTH:
+            detail = detail[:MAX_ERROR_LENGTH] + "..."
+        message = f"{message}: {detail}"
+    raise httpx.HTTPStatusError(message, request=response.request, response=response)
+
 
 def fetch(org_url: str, path: str, token: str, params: dict[str, Any] | None = None) -> dict:
     """Fetch data from the Dataverse Web API with automatic pagination.
@@ -43,7 +76,7 @@ def fetch(org_url: str, path: str, token: str, params: dict[str, Any] | None = N
     with httpx.Client(timeout=30.0) as client:
         while url:
             response = client.get(url, headers=headers, params=params if url.startswith(base_url) else None)
-            response.raise_for_status()
+            _raise_for_status(response)
 
             data = response.json()
 
@@ -98,7 +131,7 @@ def post(org_url: str, path: str, token: str, data: dict[str, Any]) -> dict:
 
     with httpx.Client(timeout=30.0) as client:
         response = client.post(url, headers=headers, json=data)
-        response.raise_for_status()
+        _raise_for_status(response)
 
         # Return the created record if available, otherwise extract ID from header
         if response.content:
@@ -156,7 +189,7 @@ def patch(
 
     with httpx.Client(timeout=30.0) as client:
         response = client.patch(url, headers=headers, json=data)
-        response.raise_for_status()
+        _raise_for_status(response)
 
         if response.content:
             return response.json()

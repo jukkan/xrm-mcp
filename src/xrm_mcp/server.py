@@ -39,7 +39,8 @@ def _auth_session(org_url: str):
                 f"Got {e.response.status_code} from {org_url} using cached "
                 f"{identity['method']} identity{tenant_note}. Cleared the cached "
                 "identity for this org — retry the call; if it still fails, run "
-                "'az login' for the correct account/tenant and retry again."
+                "'az login' for the correct account/tenant and retry again. "
+                f"{e}"
             ) from e
         raise
     else:
