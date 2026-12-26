@@ -273,7 +273,7 @@ def query_records(
 
 
 @mcp.tool()
-def create_record(org_url: str, table: str, data: dict[str, Any]) -> dict[str, str]:
+def create_record(org_url: str, table: str, data: dict[str, Any]) -> dict[str, Any]:
     """Create a single record in an XRM table.
 
     Args:
@@ -310,7 +310,7 @@ def create_record(org_url: str, table: str, data: dict[str, Any]) -> dict[str, s
 
 
 @mcp.tool()
-def update_record(org_url: str, table: str, record_id: str, data: dict[str, Any]) -> dict[str, str]:
+def update_record(org_url: str, table: str, record_id: str, data: dict[str, Any]) -> dict[str, Any]:
     """Update fields on a single existing XRM record.
 
     Args:
@@ -345,7 +345,7 @@ def upsert_record(
     alternate_key: str,
     alternate_value: str,
     data: dict[str, Any],
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Create or update a record matched by an alternate key column.
 
     Use this for sync/import scenarios where you don't have the record GUID.
