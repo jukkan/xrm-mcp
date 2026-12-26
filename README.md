@@ -138,6 +138,14 @@ python -m xrm_mcp.auth https://yourorg.crm4.dynamics.com
 
 ### Write Tools
 
+All write tools accept simple lookup values and build the `@odata.bind` key for you:
+
+```json
+{"xx_account": {"table": "account", "id": "<guid>"}}
+```
+
+If the lookup has a single target table, `{"xx_account": "<guid>"}` is enough. Keys that already contain `@odata.bind` are passed through unchanged.
+
 **create_record(org_url, table, data)**
 - Create a single record
 - Returns: {id}

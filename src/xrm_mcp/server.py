@@ -13,6 +13,7 @@ from . import identity_cache
 from . import schema as schema_module
 from .api import fetch, patch, post
 from .auth import get_token
+from .lookups import bind_lookups
 
 # Initialize FastMCP server
 mcp = FastMCP("xrm-mcp")
@@ -285,7 +286,9 @@ def create_record(org_url: str, table: str, data: dict[str, Any]) -> dict[str, s
     Args:
         org_url: The Dataverse organization URL
         table: The logical name of the table
-        data: Dictionary of logical column names to values
+        data: Dictionary of logical column names to values.
+            To set a lookup, pass {"table": "<target table>", "id": "<guid>"}, or just the
+            GUID if the lookup has one target table. "@odata.bind" keys also work.
 
     Returns:
         Dictionary with the created record id
@@ -300,6 +303,7 @@ def create_record(org_url: str, table: str, data: dict[str, Any]) -> dict[str, s
         entity_set_name = entity_response.get("value", [{}])[0].get("EntitySetName", table + "s")
 
         # Create the record
+        data = bind_lookups(org_url, token, table, data)
         response = post(org_url, entity_set_name, token, data)
 
     # Extract the ID from the response
@@ -323,7 +327,9 @@ def update_record(org_url: str, table: str, record_id: str, data: dict[str, Any]
         org_url: The Dataverse organization URL
         table: The logical name of the table
         record_id: The GUID of the record to update
-        data: Dictionary of fields to change (only the fields to update)
+        data: Dictionary of fields to change (only the fields to update).
+            To set a lookup, pass {"table": "<target table>", "id": "<guid>"}, or just the
+            GUID if the lookup has one target table. "@odata.bind" keys also work.
 
     Returns:
         Success confirmation
@@ -338,6 +344,7 @@ def update_record(org_url: str, table: str, record_id: str, data: dict[str, Any]
         entity_set_name = entity_response.get("value", [{}])[0].get("EntitySetName", table + "s")
 
         # Update the record
+        data = bind_lookups(org_url, token, table, data)
         path = f"{entity_set_name}({record_id})"
         patch(org_url, path, token, data)
 
@@ -361,7 +368,9 @@ def upsert_record(
         table: The logical name of the table
         alternate_key: The logical name of the alternate key column
         alternate_value: The value to match
-        data: Dictionary of fields to set
+        data: Dictionary of fields to set.
+            To set a lookup, pass {"table": "<target table>", "id": "<guid>"}, or just the
+            GUID if the lookup has one target table. "@odata.bind" keys also work.
 
     Returns:
         Success confirmation
@@ -376,6 +385,7 @@ def upsert_record(
         entity_set_name = entity_response.get("value", [{}])[0].get("EntitySetName", table + "s")
 
         # Upsert using alternate key
+        data = bind_lookups(org_url, token, table, data)
         path = f"{entity_set_name}({alternate_key}='{alternate_value}')"
         patch(org_url, path, token, data, if_match="*", if_none_match="*")
 
