@@ -141,20 +141,26 @@ def list_tables(org_url: str, search: str = "", custom_only: bool = True, prefix
 
 
 @mcp.tool()
-def describe_table(org_url: str, table: str) -> dict[str, Any]:
+def describe_table(org_url: str, table: str, include_write_metadata: bool = True) -> dict[str, Any]:
     """Get columns, types and descriptions for an XRM table.
 
-    Call this before querying when you need to know column names for $select or $filter.
+    Call this before querying when you need to know column names for $select or $filter,
+    and before writing to choice or lookup columns.
 
     Args:
         org_url: The Dataverse organization URL
         table: The logical name of the table (e.g., account, cr123_hourentry)
+        include_write_metadata: Set to False for a smaller, faster answer when you
+            only need column names
 
     Returns:
-        Dictionary with table_name and columns list containing metadata for each column
+        Dictionary with table_name and columns list containing metadata for each column.
+        Choice columns also have options ([{value, label}]): write the value, not the label.
+        Lookup columns also have targets and bind. To set a lookup, use the bind key for
+        the target table with the value "/<entity set name>(<record id>)".
     """
     with _auth_session(org_url) as (token, _identity):
-        return schema_module.describe_table(org_url, token, table)
+        return schema_module.describe_table(org_url, token, table, include_write_metadata)
 
 
 @mcp.tool()
