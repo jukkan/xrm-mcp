@@ -117,7 +117,8 @@ Create or update a record using an alternate key (for sync/import scenarios).
 - Always use logical names (lowercase, underscores) for tables and columns
 - OData filter syntax: `cr123_status eq 1 and cr123_date ge 2024-01-01`
 - Top is capped at 5000 records per query
-- To set a lookup, use the `bind` key from describe_table: `{"xx_Account@odata.bind": "/accounts(<guid>)"}`. It is case-sensitive and can differ from the column name
+- To set a lookup, pass the column name with the target table and record id: `{"xx_account": {"table": "account", "id": "<guid>"}}`. If the lookup has one target table, `{"xx_account": "<guid>"}` is enough
+- The `bind` keys from describe_table also work, for example to clear a lookup: `{"xx_Account@odata.bind": null}`
 - Date filters use ISO format: `2024-03-01T00:00:00Z`
 
 ## Authentication
