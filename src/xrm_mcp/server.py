@@ -335,6 +335,8 @@ def create_record(org_url: str, table: str, data: dict[str, Any]) -> dict[str, A
 def update_record(org_url: str, table: str, record_id: str, data: dict[str, Any]) -> dict[str, Any]:
     """Update fields on a single existing XRM record.
 
+    Fails if the record does not exist; it never creates one.
+
     Args:
         org_url: The Dataverse organization URL
         table: The logical name of the table
@@ -358,7 +360,8 @@ def update_record(org_url: str, table: str, record_id: str, data: dict[str, Any]
         # Update the record
         data = bind_lookups(org_url, token, table, data)
         path = f"{entity_set_name}({record_id})"
-        patch(org_url, path, token, data)
+        # If-Match makes an unknown id fail with a 404 instead of creating a new record.
+        patch(org_url, path, token, data, if_match="*")
 
     return {"success": True, "id": record_id}
 
@@ -399,7 +402,8 @@ def upsert_record(
         # Upsert using alternate key
         data = bind_lookups(org_url, token, table, data)
         path = f"{entity_set_name}({alternate_key}='{alternate_value}')"
-        patch(org_url, path, token, data, if_match="*", if_none_match="*")
+        # No If-Match or If-None-Match: each of them blocks half of the upsert.
+        patch(org_url, path, token, data)
 
     return {"success": True, "alternate_key": alternate_key, "alternate_value": alternate_value}
 
