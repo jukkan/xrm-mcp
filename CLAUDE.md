@@ -95,8 +95,8 @@ Search for a table by display name or partial logical name. Use this when the us
 **list_tables(org_url, search="", custom_only=True, prefix="", exclude_ms_prefixes=True)**
 Search tables by display name or logical name. Use this when the user refers to a table by a business name. By default, only custom entities are returned (custom_only=True) and Microsoft-prefixed solution tables are excluded (exclude_ms_prefixes=True). Use prefix to filter by logical name prefix.
 
-**describe_table(org_url, table)**
-Get column metadata for a table. Use this before querying to find column names.
+**describe_table(org_url, table, include_write_metadata=True)**
+Get column metadata for a table. Use this before querying to find column names, and before writing: choice columns list their `options` (write the numeric `value`, not the label) and lookup columns list their `targets` and the `bind` key for each target. Pass include_write_metadata=False when you only need column names.
 
 **query_records(org_url, table, select="", filter="", top=100, orderby="")**
 Query records from a table. Returns {count, records}.
@@ -117,7 +117,7 @@ Create or update a record using an alternate key (for sync/import scenarios).
 - Always use logical names (lowercase, underscores) for tables and columns
 - OData filter syntax: `cr123_status eq 1 and cr123_date ge 2024-01-01`
 - Top is capped at 5000 records per query
-- For lookups, use the navigation property name (usually ends with `_id`)
+- To set a lookup, use the `bind` key from describe_table: `{"xx_Account@odata.bind": "/accounts(<guid>)"}`. It is case-sensitive and can differ from the column name
 - Date filters use ISO format: `2024-03-01T00:00:00Z`
 
 ## Authentication

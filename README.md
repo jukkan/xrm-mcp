@@ -123,10 +123,12 @@ python -m xrm_mcp.auth https://yourorg.crm4.dynamics.com
 - `exclude_ms_prefixes=False` — include Microsoft solution tables (msdyn\_, adx\_, etc.)
 - Returns: logical_name, display_name, entity_set_name, is_custom, description
 
-**describe_table(org_url, table)**
+**describe_table(org_url, table, include_write_metadata=True)**
 - Get columns, types and descriptions for a Dataverse table
 - Call this before querying when you need exact column names for $select or $filter
 - Returns: table_name, columns with metadata
+- Choice columns include `options` (value and label); lookup columns include `targets` and the exact `bind` key to use per target table
+- `include_write_metadata=False` leaves these out for a smaller, faster answer
 
 **query_records(org_url, table, select="", filter="", top=100, orderby="")**
 - Query records from a table using OData filter syntax

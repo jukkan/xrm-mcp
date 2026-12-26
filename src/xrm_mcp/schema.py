@@ -9,6 +9,89 @@ import httpx
 
 from .api import fetch
 
+# Column types that carry options. The Web API can only expand options after
+# casting to one concrete type, so each type needs its own request.
+CHOICE_TYPES = ("Picklist", "State", "Status", "MultiSelectPicklist")
+
+
+def _label(label: dict[str, Any] | None) -> str:
+    """Return the label in the user's language, or the first available one."""
+    label = label or {}
+    localized = label.get("UserLocalizedLabel") or next(iter(label.get("LocalizedLabels") or []), {})
+    return localized.get("Label") or ""
+
+
+def get_choice_options(org_url: str, token: str, table: str, choice_type: str) -> dict[str, list[dict[str, Any]]]:
+    """Return {column: [{value, label}]} for all columns of one choice type."""
+    response = fetch(
+        org_url,
+        f"EntityDefinitions(LogicalName='{table}')/Attributes/Microsoft.Dynamics.CRM.{choice_type}AttributeMetadata",
+        token,
+        {"$select": "LogicalName", "$expand": "OptionSet($select=Options),GlobalOptionSet($select=Options)"},
+    )
+    options = {}
+    for attr in response.get("value", []):
+        option_set = attr.get("OptionSet") or attr.get("GlobalOptionSet") or {}
+        options[attr["LogicalName"]] = [
+            {"value": option["Value"], "label": _label(option.get("Label"))}
+            for option in option_set.get("Options") or []
+        ]
+    return options
+
+
+def get_lookup_navigation(org_url: str, token: str, table: str) -> dict[str, dict[str, str]]:
+    """Return {lookup column: {target table: navigation property}} for a table.
+
+    Navigation property names are case-sensitive and can differ from the column name.
+    """
+    response = fetch(
+        org_url,
+        f"EntityDefinitions(LogicalName='{table}')/ManyToOneRelationships",
+        token,
+        {"$select": "ReferencingAttribute,ReferencedEntity,ReferencingEntityNavigationPropertyName"},
+    )
+    lookups: dict[str, dict[str, str]] = {}
+    for relationship in response.get("value", []):
+        navigation_property = relationship.get("ReferencingEntityNavigationPropertyName")
+        if not navigation_property:
+            continue
+        target = relationship["ReferencedEntity"]
+        # "owner" is an abstract table: a record is owned by a user or a team.
+        for name in ("systemuser", "team") if target == "owner" else (target,):
+            lookups.setdefault(relationship["ReferencingAttribute"], {}).setdefault(name, navigation_property)
+    return lookups
+
+
+def _add_write_metadata(org_url: str, token: str, table: str, columns: list[dict[str, Any]]) -> list[str]:
+    """Add options, targets and bind keys to the columns that need them.
+
+    Returns warnings for metadata that could not be read, so that a failure here
+    does not hide the columns themselves.
+    """
+    by_name = {column["logical_name"]: column for column in columns}
+    warnings = []
+
+    def read(what, function, *args):
+        try:
+            return function(org_url, token, table, *args)
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in (401, 403):
+                raise
+            warnings.append(f"Could not read {what} (HTTP {e.response.status_code}).")
+            return {}
+
+    for choice_type in CHOICE_TYPES:
+        for name, options in read(f"{choice_type} options", get_choice_options, choice_type).items():
+            if name in by_name:
+                by_name[name]["options"] = options
+
+    for name, targets in read("lookup targets", get_lookup_navigation).items():
+        if name in by_name:
+            by_name[name]["targets"] = list(targets)
+            by_name[name]["bind"] = {target: f"{nav}@odata.bind" for target, nav in targets.items()}
+
+    return warnings
+
 
 def list_tables(org_url: str, token: str, search: str = "", custom_only: bool = True, prefix: str = "", exclude_ms_prefixes: bool = True) -> list[dict[str, Any]]:
     """List tables (entity definitions) in the Dataverse environment.
@@ -118,13 +201,15 @@ def list_tables(org_url: str, token: str, search: str = "", custom_only: bool = 
     return tables
 
 
-def describe_table(org_url: str, token: str, table: str) -> dict[str, Any]:
+def describe_table(org_url: str, token: str, table: str, include_write_metadata: bool = False) -> dict[str, Any]:
     """Get column metadata for a specific table.
 
     Args:
         org_url: The organization URL
         token: The access token
         table: The logical name of the table
+        include_write_metadata: If True, also return choice options and lookup
+            targets. This costs five more requests.
 
     Returns:
         Dictionary with keys:
@@ -135,6 +220,10 @@ def describe_table(org_url: str, token: str, table: str) -> dict[str, Any]:
             - type: The attribute type
             - required: The required level (e.g., None, SystemRequired, ApplicationRequired)
             - description: The description (may be empty)
+            - options: Choice columns only, list of {value, label}
+            - targets: Lookup columns only, list of table names
+            - bind: Lookup columns only, {target table: key to use when writing}
+        - warnings: Only present if some write metadata could not be read
     """
     # Fetch attributes for the table
     path = f"EntityDefinitions(LogicalName='{table}')/Attributes"
@@ -189,10 +278,15 @@ def describe_table(org_url: str, token: str, table: str) -> dict[str, Any]:
             "description": description,
         })
 
-    return {
+    result: dict[str, Any] = {
         "table_name": table,
         "columns": columns,
     }
+    if include_write_metadata:
+        warnings = _add_write_metadata(org_url, token, table, columns)
+        if warnings:
+            result["warnings"] = warnings
+    return result
 
 
 def find_table(org_url: str, token: str, name: str) -> list[dict[str, Any]]:
