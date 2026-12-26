@@ -99,7 +99,7 @@ Search tables by display name or logical name. Use this when the user refers to 
 Get column metadata for a table. Use this before querying to find column names, and before writing: choice columns list their `options` (write the numeric `value`, not the label) and lookup columns list their `targets` and the `bind` key for each target. Pass include_write_metadata=False when you only need column names.
 
 **query_records(org_url, table, select="", filter="", top=100, orderby="")**
-Query records from a table. Returns {count, records}.
+Query records from a table. Returns {count, records}. In each record, a lookup `xx_account` holds the name, `xx_account_id` the GUID and `xx_account_table` the table; a choice, yes/no or number `xx_status` holds the formatted text and `xx_status_value` the raw value; dates are ISO 8601. The extra `_id`, `_table` and `_value` keys are not column names: in filters use `_xx_account_value eq <guid>` and `xx_status eq <raw value>`.
 
 ### Write tools
 

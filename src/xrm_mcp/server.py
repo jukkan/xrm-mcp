@@ -3,6 +3,7 @@
 Provides 8 MCP tools for reading and writing Dataverse/XRM data.
 """
 
+import re
 from contextlib import contextmanager
 from typing import Any
 
@@ -16,6 +17,10 @@ from .auth import get_token
 
 # Initialize FastMCP server
 mcp = FastMCP("xrm-mcp")
+
+FORMATTED_VALUE = "@OData.Community.Display.V1.FormattedValue"
+LOOKUP_TABLE = "@Microsoft.Dynamics.CRM.lookuplogicalname"
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}(T|$)")
 
 
 @contextmanager
@@ -48,43 +53,44 @@ def _auth_session(org_url: str):
 
 
 def _clean_record(record: dict[str, Any]) -> dict[str, Any]:
-    """Post-process a record to replace raw values with formatted values and strip OData annotations.
+    """Make a record readable without losing the values needed for a next call.
+
+    - Lookups: "xx_account" is the name, "xx_account_id" the GUID and
+      "xx_account_table" the table it points to
+    - Dates: ISO 8601, not the user's local format
+    - Other formatted columns (choices, yes/no, numbers): "xx_status" is the
+      formatted text and "xx_status_value" the raw value
+
+    If an added key would clash with a real column, "_raw" is appended to it.
 
     Args:
         record: Raw record from the API
 
     Returns:
-        Cleaned record with formatted values and no OData annotations
+        Cleaned record without OData annotations
     """
+    columns = {key: value for key, value in record.items() if "@" not in key}
     cleaned: dict[str, Any] = {}
-    formatted_values: dict[str, str] = {}
 
-    # First pass: collect all formatted values
-    for key, value in record.items():
-        if key.endswith("@OData.Community.Display.V1.FormattedValue"):
-            # Extract the base key (remove the annotation suffix)
-            base_key = key.replace("@OData.Community.Display.V1.FormattedValue", "")
-            formatted_values[base_key] = value
+    def add(key: str, value: Any) -> None:
+        while key in columns or key in cleaned:
+            key += "_raw"
+        cleaned[key] = value
 
-    # Second pass: build cleaned record
-    for key, value in record.items():
-        # Skip all OData annotations
-        if "@odata." in key.lower() or "@OData." in key:
-            continue
-
-        # Handle lookup fields (end with _value)
-        if key.endswith("_value") and key in formatted_values:
-            # Add cleaned key without underscore prefix and _value suffix
-            # e.g., _na_project_value -> na_project
-            clean_key = key.lstrip("_").replace("_value", "")
-            cleaned[clean_key] = formatted_values[key]
-        # Handle picklist/other fields that have formatted values
-        elif key in formatted_values:
-            # Replace raw value with formatted value
-            cleaned[key] = formatted_values[key]
-        else:
-            # Keep the original value
+    for key, value in columns.items():
+        formatted = record.get(key + FORMATTED_VALUE)
+        if formatted is None or (isinstance(value, str) and _ISO_DATE.match(value)):
             cleaned[key] = value
+        elif key.startswith("_") and key.endswith("_value"):
+            # e.g. _na_project_value -> na_project
+            name = key[1:-len("_value")]
+            add(name, formatted)
+            add(f"{name}_id", value)
+            if key + LOOKUP_TABLE in record:
+                add(f"{name}_table", record[key + LOOKUP_TABLE])
+        else:
+            cleaned[key] = formatted
+            add(f"{key}_value", value)
 
     return cleaned
 
@@ -203,7 +209,12 @@ def query_records(
         orderby: OData $orderby expression
 
     Returns:
-        Dictionary with count and records list
+        Dictionary with count and records list. In each record:
+        - a lookup column "xx_account" holds the name, "xx_account_id" the GUID and
+          "xx_account_table" the table it points to
+        - a choice, yes/no or number column "xx_status" holds the formatted text and
+          "xx_status_value" the raw value: use the raw value in filters and writes
+        - dates are ISO 8601
 
     Raises:
         ValueError: If select names one or more columns not found on the table
@@ -256,7 +267,7 @@ def query_records(
         try:
             response = fetch(org_url, entity_set_name, token, params)
             records = response.get("value", [])
-            # Clean up records: replace raw values with formatted values and strip OData annotations
+            # Clean up records: add readable values and strip OData annotations
             cleaned_records = [_clean_record(record) for record in records]
             return {
                 "count": len(cleaned_records),
