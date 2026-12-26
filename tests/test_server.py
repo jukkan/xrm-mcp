@@ -41,7 +41,7 @@ def test_tool_schemas_are_generated():
         assert "org_url" in tool.inputSchema["properties"]
 
 
-def test_clean_record_uses_formatted_values_and_drops_annotations():
+def test_clean_record_adds_formatted_values_and_drops_annotations():
     record = {
         "@odata.etag": 'W/"123"',
         "na_name": "Example",
@@ -54,5 +54,7 @@ def test_clean_record_uses_formatted_values_and_drops_annotations():
     assert _clean_record(record) == {
         "na_name": "Example",
         "statuscode": "Active",
+        "statuscode_value": 1,
         "na_project": "Project X",
+        "na_project_id": "00000000-0000-0000-0000-000000000000",
     }

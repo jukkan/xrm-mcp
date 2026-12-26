@@ -131,6 +131,7 @@ python -m xrm_mcp.auth https://yourorg.crm4.dynamics.com
 **query_records(org_url, table, select="", filter="", top=100, orderby="")**
 - Query records from a table using OData filter syntax
 - Returns: {count, records}
+- Lookups return the name plus `<column>_id` and `<column>_table`; choices, yes/no and numbers return the formatted text plus the raw `<column>_value`; dates are ISO 8601
 - Top is capped at 5000
 - `select` is validated against real column names before querying; an invalid column raises a clear error naming it, instead of silently returning every column
 
